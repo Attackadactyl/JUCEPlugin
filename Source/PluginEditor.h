@@ -35,6 +35,7 @@ private:
     juce::Slider preampDriveSlider;
     juce::Slider preampBiasSlider;
     juce::Slider preampToneSlider;
+    juce::Slider preampTightSlider;
     juce::Slider filterSlider;
     juce::Slider delayTimeSlider;
     juce::Slider feedbackSlider;
@@ -47,6 +48,7 @@ private:
     juce::Label preampDriveLabel;
     juce::Label preampBiasLabel;
     juce::Label preampToneLabel;
+    juce::Label preampTightLabel;
     juce::Label filterLabel;
     juce::Label delayTimeLabel;
     juce::Label feedbackLabel;
@@ -102,6 +104,11 @@ private:
     juce::TextButton cabLoadButton;
     juce::Label      cabIRLabel;
 
+    // ── Post-cab boost ───────────────────────────────────────────────────────
+    juce::Slider     boostSlider;
+    juce::Label      boostLabel;
+    juce::TextButton boostEnabledButton;
+
     // ── Reverb knobs ─────────────────────────────────────────────────────────
     juce::Slider reverbRoomSizeSlider;
     juce::Slider reverbDampingSlider;
@@ -132,6 +139,7 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>   preampDriveAtt;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>   preampBiasAtt;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>   preampToneAtt;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>   preampTightAtt;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>   tsBassAtt;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>   tsMidAtt;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>   tsTrebleAtt;
@@ -168,6 +176,8 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>   outputLevelAtt;
 
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>  cabEnabledAtt;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>  boostAtt;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>  boostEnabledAtt;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>  filterEnabledAtt;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>  delayEnabledAtt;
 

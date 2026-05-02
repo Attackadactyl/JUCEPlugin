@@ -112,6 +112,7 @@ private:
     std::atomic<float>* preampDriveParam = nullptr;
     std::atomic<float>* preampToneParam  = nullptr;
     std::atomic<float>* preampBiasParam  = nullptr;
+    std::atomic<float>* preampTightParam = nullptr;
     std::atomic<float>* filterParam      = nullptr;
     std::atomic<float>* delayTimeParam  = nullptr;
     std::atomic<float>* feedbackParam   = nullptr;
@@ -149,6 +150,11 @@ private:
     //=== DSP: Cabinet IR (convolution) ==========================================
     juce::dsp::Convolution cabinetConv;
     std::atomic<float>*    cabEnabledParam = nullptr;
+
+    //=== DSP: Post-cab boost =====================================================
+    juce::dsp::Gain<float> boostProcessor;
+    std::atomic<float>*    boostGainParam    = nullptr;
+    std::atomic<float>*    boostEnabledParam = nullptr;
 
     //=== DSP: Output Transformer =================================================
     // HF rolloff — models leakage inductance + inter-winding capacitance

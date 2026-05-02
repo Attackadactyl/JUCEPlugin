@@ -32,6 +32,7 @@ ExampleAudioProcessorEditor::ExampleAudioProcessorEditor(ExampleAudioProcessor& 
     setupSlider(preampDriveSlider, preampDriveLabel, "Drive");
     setupSlider(preampBiasSlider,  preampBiasLabel,  "Bias");
     setupSlider(preampToneSlider,  preampToneLabel,  "Tone");
+    setupSlider(preampTightSlider, preampTightLabel, "Tight");
     setupSlider(tsBassSlider,    tsBassLabel,    "Bass");
     setupSlider(tsMidSlider,     tsMidLabel,     "Mid");
     setupSlider(tsTrebleSlider,  tsTrebleLabel,  "Treble");
@@ -44,6 +45,8 @@ ExampleAudioProcessorEditor::ExampleAudioProcessorEditor(ExampleAudioProcessor& 
 
     setupSlider(xfmrDriveSlider,  xfmrDriveLabel,  "Drive");
     setupSlider(xfmrCutoffSlider, xfmrCutoffLabel, "Cutoff");
+
+    setupSlider(boostSlider, boostLabel, "Boost");
 
     // ── Cabinet IR controls ─────────────────────────────────────────────────
     cabLoadButton.setButtonText("LOAD IR");
@@ -106,7 +109,7 @@ ExampleAudioProcessorEditor::ExampleAudioProcessorEditor(ExampleAudioProcessor& 
     // ── Enable toggle buttons ───────────────────────────────────────────────
     for (auto* btn : { &inputEnabledButton, &gainEnabledButton, &preampEnabledButton,
                        &tsEnabledButton, &paEnabledButton, &sagEnabledButton,
-                       &xfmrEnabledButton, &cabEnabledButton,
+                       &xfmrEnabledButton, &cabEnabledButton, &boostEnabledButton,
                        &eqEnabledButton, &outGateEnabledButton,
                        &filterEnabledButton, &delayEnabledButton,
                        &reverbEnabledButton })
@@ -152,6 +155,8 @@ ExampleAudioProcessorEditor::ExampleAudioProcessorEditor(ExampleAudioProcessor& 
                         processorRef.apvts, "preampBias",  preampBiasSlider);
     preampToneAtt  = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
                         processorRef.apvts, "preampTone",  preampToneSlider);
+    preampTightAtt = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
+                        processorRef.apvts, "preampTight", preampTightSlider);
     tsBassAtt   = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
                       processorRef.apvts, "tsBass",    tsBassSlider);
     tsMidAtt    = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
@@ -204,6 +209,11 @@ ExampleAudioProcessorEditor::ExampleAudioProcessorEditor(ExampleAudioProcessor& 
                          processorRef.apvts, "xfmrEnabled", xfmrEnabledButton);
     cabEnabledAtt  = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
                          processorRef.apvts, "cabEnabled",  cabEnabledButton);
+
+    boostAtt       = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
+                         processorRef.apvts, "boostGain",    boostSlider);
+    boostEnabledAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+                         processorRef.apvts, "boostEnabled", boostEnabledButton);
 
     eqPresenceAtt = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
                         processorRef.apvts, "eqPresence", eqPresenceSlider);
@@ -323,7 +333,7 @@ void ExampleAudioProcessorEditor::paint(juce::Graphics& g)
     // ── Title ───────────────────────────────────────────────────────────────
     g.setColour(juce::Colour(0xFF00C9A7));
     g.setFont(juce::Font(24.0f, juce::Font::bold));
-    g.drawText("EXAMPLE FX",
+    g.drawText("ALEX'S PLUGIN",
                bounds.removeFromTop(50),
                juce::Justification::centred, true);
 
@@ -450,7 +460,7 @@ void ExampleAudioProcessorEditor::resized()
 
             const int gainColW    = 55;
             const int osColW      = 65;
-            const int preampKnobW = (area.getWidth() - gainColW - osColW) / 3;
+            const int preampKnobW = (area.getWidth() - gainColW - osColW) / 4;
 
             auto gainCol = area.removeFromLeft(gainColW);
             gainLabel.setBounds(gainCol.removeFromTop(labelH));
@@ -473,9 +483,13 @@ void ExampleAudioProcessorEditor::resized()
             preampBiasLabel.setBounds(biasCol.removeFromTop(labelH));
             preampBiasSlider.setBounds(biasCol.reduced(2));
 
-            auto toneCol = area;
+            auto toneCol = area.removeFromLeft(preampKnobW);
             preampToneLabel.setBounds(toneCol.removeFromTop(labelH));
             preampToneSlider.setBounds(toneCol.reduced(2));
+
+            auto tightCol = area;
+            preampTightLabel.setBounds(tightCol.removeFromTop(labelH));
+            preampTightSlider.setBounds(tightCol.reduced(2));
         }
         row.removeFromLeft(gap);
 
@@ -559,10 +573,20 @@ void ExampleAudioProcessorEditor::resized()
             auto area = row.removeFromLeft(cabW).reduced(5);
             cabEnabledButton.setBounds(area.removeFromTop(topPad).removeFromRight(20).withSizeKeepingCentre(16, 16));
 
-            auto loadBtn = area.removeFromTop(30).reduced(8, 0);
-            cabLoadButton.setBounds(loadBtn);
-            area.removeFromTop(4);
-            cabIRLabel.setBounds(area.removeFromTop(16));
+            const int halfH  = area.getHeight() / 2;
+            auto irArea      = area.removeFromTop(halfH);
+            auto boostArea   = area;
+
+            // IR loading (top half)
+            cabLoadButton.setBounds(irArea.removeFromTop(30).reduced(8, 0));
+            irArea.removeFromTop(4);
+            cabIRLabel.setBounds(irArea.removeFromTop(16));
+
+            // Boost (bottom half)
+            auto boostHdr = boostArea.removeFromTop(16);
+            boostEnabledButton.setBounds(boostHdr.removeFromRight(20).withSizeKeepingCentre(16, 16));
+            boostLabel.setBounds(boostArea.removeFromTop(labelH));
+            boostSlider.setBounds(boostArea.reduced(2));
         }
         row.removeFromLeft(gap);
 

@@ -14,6 +14,7 @@ ExampleAudioProcessor::ExampleAudioProcessor()
     preampDriveParam = apvts.getRawParameterValue("preampDrive");
     preampBiasParam  = apvts.getRawParameterValue("preampBias");
     preampToneParam  = apvts.getRawParameterValue("preampTone");
+    preampTightParam = apvts.getRawParameterValue("preampTight");
     filterParam      = apvts.getRawParameterValue("filterCutoff");
     delayTimeParam  = apvts.getRawParameterValue("delayTime");
     feedbackParam   = apvts.getRawParameterValue("feedback");
@@ -47,7 +48,9 @@ ExampleAudioProcessor::ExampleAudioProcessor()
     xfmrCutoffParam  = apvts.getRawParameterValue("xfmrCutoff");
     xfmrEnabledParam = apvts.getRawParameterValue("xfmrEnabled");
 
-    cabEnabledParam = apvts.getRawParameterValue("cabEnabled");
+    cabEnabledParam   = apvts.getRawParameterValue("cabEnabled");
+    boostGainParam    = apvts.getRawParameterValue("boostGain");
+    boostEnabledParam = apvts.getRawParameterValue("boostEnabled");
 
     eqPresenceParam = apvts.getRawParameterValue("eqPresence");
     eqDepthParam    = apvts.getRawParameterValue("eqDepth");
@@ -128,6 +131,12 @@ ExampleAudioProcessor::createParameterLayout()
         juce::NormalisableRange<float>(500.0f, 20000.0f, 1.0f, 0.3f),
         8000.0f,
         juce::AudioParameterFloatAttributes().withLabel("Hz")));
+
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID("preampTight", 1),
+        "Preamp Tight",
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
+        0.0f));
 
     // ── Filter ──────────────────────────────────────────────────────────────
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
@@ -216,6 +225,15 @@ ExampleAudioProcessor::createParameterLayout()
     // ── Cabinet IR ───────────────────────────────────────────────────────────
     params.push_back(std::make_unique<juce::AudioParameterBool>(
         juce::ParameterID("cabEnabled", 1), "Cab Enabled", true));
+
+    // ── Post-cab boost ────────────────────────────────────────────────────────
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID("boostGain", 1), "Boost Gain",
+        juce::NormalisableRange<float>(0.0f, 24.0f, 0.1f), 0.0f,
+        juce::AudioParameterFloatAttributes().withLabel("dB")));
+
+    params.push_back(std::make_unique<juce::AudioParameterBool>(
+        juce::ParameterID("boostEnabled", 1), "Boost Enabled", false));
 
     // ── Post EQ ──────────────────────────────────────────────────────────────
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
@@ -385,6 +403,10 @@ void ExampleAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
     cabinetConv.prepare(spec);
     setLatencySamples(cabinetConv.getLatency());
 
+    // Post-cab boost
+    boostProcessor.prepare(spec);
+    boostProcessor.setGainDecibels(0.0f);
+
     // Post EQ — flat coefficients on prepare; updated each block from params
     eqPresenceFilter.prepare(spec);
     *eqPresenceFilter.state = *juce::dsp::IIR::Coefficients<float>::makeHighShelf(
@@ -466,16 +488,30 @@ float ExampleAudioProcessor::preampShape2(float x)
     return x >= 0.0f ? std::tanh(x) : std::tanh(1.8f * x) / 1.8f;
 }
 
-// Stage 3 — second gain stage: stronger asymmetric saturation
+// Stage 3 — hard algebraic saturator with strong asymmetry (metal-voiced)
+// Algebraic x/(1+|x|) clips faster than tanh and has richer harmonic content.
+// Negative side clips ~33% harder → pronounced 2nd harmonic (rectifier character).
 float ExampleAudioProcessor::preampShape3(float x)
 {
-    return x >= 0.0f ? std::tanh(1.5f * x) / 1.5f : std::tanh(2.5f * x) / 2.5f;
+    if (x >= 0.0f)
+        return x / (1.0f + x);
+    else
+        return x / (1.0f - 1.5f * x);
 }
 
-// Stage 4 — power amp: hard asymmetric limiting
+// Stage 4 — very hard asymmetric clip (high-gain power-amp style)
+// tanh(k·x)/tanh(k) normalises to ±1 with slope k/tanh(k) at the origin.
+// Negative side uses a steeper k so it clips earlier → strong 2nd harmonic.
 float ExampleAudioProcessor::preampShape4(float x)
 {
-    return std::clamp(std::tanh(3.0f * x) / 3.0f * 1.08f, -1.0f, 1.0f);
+    constexpr float kPos   = 5.0f;
+    constexpr float kNeg   = 7.0f;
+    constexpr float normP  = 0.9999f;  // tanh(5)
+    constexpr float normN  = 1.0f;     // tanh(7) ≈ 1
+    const float y = x >= 0.0f
+        ?  std::tanh(kPos *  x) / normP
+        : -std::tanh(kNeg * -x) / normN;
+    return std::clamp(y, -1.0f, 1.0f);
 }
 
 //==============================================================================
@@ -494,7 +530,15 @@ void ExampleAudioProcessor::applyPreamp(juce::dsp::AudioBlock<float>& block,
 
     // Recompute coupling HPF coefficients for the effective sample rate so that
     // the same Hz cutoff is maintained whether running 1×, 2×, or 4×.
-    const float hpfFreqs[4] = { 40.0f, 65.0f, 90.0f, 120.0f };
+    // Tight blends coupling-cap HPF cutoffs from vintage-loose to metal-tight.
+    // Higher cutoffs reduce inter-stage LF buildup for palm-mute definition.
+    const float tight = preampTightParam->load();
+    const float hpfFreqs[4] = {
+         40.0f + tight * ( 80.0f -  40.0f),   //  40 → 120 Hz
+         65.0f + tight * (120.0f -  65.0f),   //  65 → 185 Hz
+         90.0f + tight * (160.0f -  90.0f),   //  90 → 250 Hz
+        120.0f + tight * (220.0f - 120.0f),   // 120 → 340 Hz
+    };
     for (int i = 0; i < 4; ++i)
         *preampHPF[i].state = *juce::dsp::IIR::Coefficients<float>::makeHighPass(
             effectiveSR, hpfFreqs[i]);
@@ -924,6 +968,16 @@ void ExampleAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     {
         juce::dsp::ProcessContextReplacing<float> ctx(nativeBlock);
         cabinetConv.process(ctx);
+    }
+
+    // ════════════════════════════════════════════════════════════════════════
+    // 7.5. Post-cab boost
+    // ════════════════════════════════════════════════════════════════════════
+    if (boostEnabledParam->load() >= 0.5f)
+    {
+        boostProcessor.setGainDecibels(boostGainParam->load());
+        juce::dsp::ProcessContextReplacing<float> ctx(nativeBlock);
+        boostProcessor.process(ctx);
     }
 
     // ════════════════════════════════════════════════════════════════════════

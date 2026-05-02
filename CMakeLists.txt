@@ -21,7 +21,7 @@ juce_add_plugin(ExampleFX
     PLUGIN_MANUFACTURER_CODE Myco
     PLUGIN_CODE              Exfx
     FORMATS                  VST3 AU Standalone    # build these formats
-    PRODUCT_NAME             "Example FX"
+    PRODUCT_NAME             "Alex's Plugin"
     IS_SYNTH                 FALSE
     NEEDS_MIDI_INPUT         FALSE
     NEEDS_MIDI_OUTPUT        FALSE
